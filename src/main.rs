@@ -144,8 +144,8 @@ impl App {
         self.detail.refresh();
 
         let key = |k: &str| style::fg(k, 214);
-        let keys = format!(" {} move   {} play / stop   {} write this week's piece   {} quit",
-            key("j/k"), key("Enter"), key("g"), key("q"));
+        let keys = format!(" {} move   {} play / stop   {} stop   {} write this week's piece   {} quit",
+            key("j/k"), key("Enter"), key("Esc"), key("g"), key("q"));
         let text = if self.note.is_empty() { keys } else { format!(" {}", style::fg(&self.note, 226)) };
         self.footer.set_text(&text);
         self.footer.refresh();
@@ -318,6 +318,7 @@ fn main() {
             "HOME" => app.sel = 0,
             "END" => app.sel = last,
             "ENTER" => app.play(),
+            "ESC" => app.stop(),
             "g" => app.write_piece(),
             "RESIZE" => {
                 let (sel, playing, waker) = (app.sel, app.playing.take(), app.waker.clone());

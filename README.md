@@ -8,7 +8,7 @@ Part of the [Fe2O3](https://github.com/isene/fe2o3) suite, built on [crust](http
 
 ## How it works
 
-- Each row is a week, newest first. Enter plays its piece, and Enter again stops it.
+- Each row is a week, newest first. Enter plays its piece, and Enter again or Esc stops it.
 - `g` writes this week's piece. Nothing is written until you press it.
   - It reads the rest of the week from [tock](https://github.com/isene/tock) (`tock --agenda`): the day, the time and the title of each event, without places.
   - Claude (`claude -p`, no tools, no saved session) writes the score in LilyPond.
@@ -28,6 +28,7 @@ The event titles of your week go to Anthropic through Claude. The pieces stay on
 | `j` / `k`, `DOWN` / `UP` | Move |
 | `HOME` / `END` | First / last week |
 | `Enter` | Play the week's piece, or stop it |
+| `Esc` | Stop the music |
 | `g` | Write this week's piece (asks first if it has one) |
 | `q` | Quit |
 
