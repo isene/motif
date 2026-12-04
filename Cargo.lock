@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "motif"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "fe2o3-crust",
  "libc",

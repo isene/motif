@@ -287,6 +287,7 @@ const HELP: &str = "motif: a piece of music for each week, written by Claude fro
 Usage:
   motif          the list of weeks; Enter plays a piece, g writes this week's
   motif make     write this week's piece now, without the list
+  motif make next  write next week's piece
   motif -v       version
 
 It needs claude, lilypond, fluidsynth, a General MIDI soundfont, ffmpeg, and mpv
@@ -294,7 +295,10 @@ or ffplay to play. The pieces are kept in ~/.motif/.";
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
-        Some("make") => std::process::exit(make::run()),
+        Some("make") => {
+            let next = std::env::args().nth(2).as_deref() == Some("next");
+            std::process::exit(make::run(week::today() + if next { 7 } else { 0 }))
+        }
         Some("-v") | Some("--version") => return println!("motif {}", env!("CARGO_PKG_VERSION")),
         Some(_) => return println!("{HELP}"),
         None => {}

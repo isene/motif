@@ -32,7 +32,7 @@ The event titles of your week go to Anthropic through Claude. The pieces stay on
 | `g` | Write this week's piece (asks first if it has one) |
 | `q` | Quit |
 
-`motif make` writes this week's piece without the list.
+`motif make` writes this week's piece without the list, and `motif make next` writes next week's.
 
 ## Files
 

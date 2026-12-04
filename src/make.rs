@@ -20,15 +20,15 @@ const SOUNDFONTS: &[&str] = &[
     "/opt/homebrew/share/soundfonts/default.sf2",
 ];
 
-/// Write the piece, and say in the exit code whether it worked.
-pub fn run() -> i32 {
-    let today = week::today();
-    let wk = week::name(today);
+/// Write the piece for the week a day falls in, and say in the exit code
+/// whether it worked.
+pub fn run(day: i64) -> i32 {
+    let wk = week::name(day);
     let base = home();
     let work = base.join(format!(".making-{wk}"));
     let _ = fs::create_dir_all(&work);
     let mut log = Log(work.join("log.txt"));
-    match compose(&work, today, &mut log) {
+    match compose(&work, day, &mut log) {
         Ok(()) => {
             let done = base.join(&wk);
             let _ = fs::remove_dir_all(&done);
@@ -57,14 +57,14 @@ impl Log {
     }
 }
 
-fn compose(work: &Path, today: i64, log: &mut Log) -> Result<(), String> {
+fn compose(work: &Path, day: i64, log: &mut Log) -> Result<(), String> {
     let font = SOUNDFONTS.iter().find(|f| Path::new(f).is_file())
         .ok_or("no General MIDI soundfont found (install fluid-soundfont-gm)")?;
-    let (events, before) = calendar(today);
+    let (events, before) = calendar(day);
     fs::write(work.join("events.txt"), &events).map_err(|e| e.to_string())?;
     let full = fullness(&events, &before);
     log.say(&format!("{full} Claude is writing"));
-    let mut ask = prompt(today, &events, &full);
+    let mut ask = prompt(day, &events, &full);
     let mut tries = 0;
     let about = loop {
         tries += 1;
@@ -112,17 +112,17 @@ fn compose(work: &Path, today: i64, log: &mut Log) -> Result<(), String> {
     Ok(())
 }
 
-/// This week, Monday to Sunday, in tock, and the four weeks before it:
+/// A day's week, Monday to Sunday, in tock, and the four weeks before it:
 /// one event a line ("2026-12-05 Sat 19:00-21:00  Choir practice"),
 /// without places or calendar names. Both empty without tock.
-fn calendar(today: i64) -> (String, String) {
-    let wd = week::weekday(today);
-    let monday = today - wd;
+fn calendar(day: i64) -> (String, String) {
+    let today = week::today();
+    let monday = day - week::weekday(day);
     let day = |n: i64| { let (y, m, d) = week::civil(n); format!("{y}-{m:02}-{d:02}") };
     let (first, mon, sun) = (day(monday - 28), day(monday), day(monday + 6));
     let (mut this, mut before) = (Vec::new(), Vec::new());
     // The days before now (tock 0.2.17 and later), then the days ahead.
-    for line in agenda(-(wd + 29)).into_iter().chain(agenda(7 - wd)) {
+    for line in agenda(-(today - monday + 29)).into_iter().chain(agenda((monday + 7 - today).max(1))) {
         let d = &line[..10];
         if d >= mon.as_str() && d <= sun.as_str() {
             if !this.contains(&line) {
@@ -189,20 +189,20 @@ fn lilypond_version() -> String {
         .unwrap_or_else(|| "2.24.0".into())
 }
 
-fn prompt(today: i64, events: &str, full: &str) -> String {
-    let wk = week::name(today);
-    let monday = week::monday(&wk).unwrap_or(today);
-    let (y, m, d) = week::civil(today);
+fn prompt(day: i64, events: &str, full: &str) -> String {
+    let wk = week::name(day);
+    let monday = week::monday(&wk).unwrap_or(day);
+    let (y, m, d) = week::civil(week::today());
     let week_text = if events.is_empty() { "(No calendar: write a piece for the time of year.)".to_string() } else { events.to_string() };
     format!(
-        "Write a piece of music in LilyPond for week {wk}, {span} {y}. Today is {y}-{m:02}-{d:02}. \
+        "Write a piece of music in LilyPond for week {wk}, {span} {wy}. Today is {y}-{m:02}-{d:02}. \
          Let the music follow this week from Monday to Sunday, day by day in order: busy days and quiet days, \
          travel, meetings, celebrations and holidays, and the season.\n\n\
          How full the week is decides how big the music is. {full} A usual week gets a small, light piece. \
          A week twice as full or more gets a big, dramatic one: more instruments, faster tempi, loud dynamics, \
          sudden changes, and a climax on the fullest day. Travel can drive the rhythm.\n\n\
          Rules:\n\
-         - Start with \\version \"{ver}\" and a \\header with a title you choose and subtitle = \"Week {num}, {span} {y}\".\n\
+         - Start with \\version \"{ver}\" and a \\header with a title you choose and subtitle = \"Week {num}, {span} {wy}\".\n\
          - Three to ten instruments: few for a calm week, many for a full one. Set midiInstrument on every staff, with General MIDI names such as \
          \"violin\", \"cello\", \"flute\", \"clarinet\", \"french horn\", \"acoustic grand\".\n\
          - One to three minutes long.\n\
@@ -214,6 +214,7 @@ fn prompt(today: i64, events: &str, full: &str) -> String {
         span = week::span(monday),
         ver = lilypond_version(),
         num = wk[6..].trim_start_matches('0'),
+        wy = &wk[..4],
     )
 }
 
