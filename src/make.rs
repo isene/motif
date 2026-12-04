@@ -60,10 +60,11 @@ impl Log {
 fn compose(work: &Path, today: i64, log: &mut Log) -> Result<(), String> {
     let font = SOUNDFONTS.iter().find(|f| Path::new(f).is_file())
         .ok_or("no General MIDI soundfont found (install fluid-soundfont-gm)")?;
-    let events = events(today);
+    let (events, before) = calendar(today);
     fs::write(work.join("events.txt"), &events).map_err(|e| e.to_string())?;
-    log.say(&format!("{} events from the calendar; Claude is writing", events.lines().count()));
-    let mut ask = prompt(today, &events);
+    let full = fullness(&events, &before);
+    log.say(&format!("{full} Claude is writing"));
+    let mut ask = prompt(today, &events, &full);
     let mut tries = 0;
     let about = loop {
         tries += 1;
@@ -111,15 +112,67 @@ fn compose(work: &Path, today: i64, log: &mut Log) -> Result<(), String> {
     Ok(())
 }
 
-/// The rest of this week in tock, one event a line ("2026-12-05 Sat
-/// 19:00-21:00  Choir practice"), without places or calendar names.
-/// Empty without tock.
-fn events(today: i64) -> String {
-    let days = 7 - week::weekday(today);
+/// This week, Monday to Sunday, in tock, and the four weeks before it:
+/// one event a line ("2026-12-05 Sat 19:00-21:00  Choir practice"),
+/// without places or calendar names. Both empty without tock.
+fn calendar(today: i64) -> (String, String) {
+    let wd = week::weekday(today);
+    let monday = today - wd;
+    let day = |n: i64| { let (y, m, d) = week::civil(n); format!("{y}-{m:02}-{d:02}") };
+    let (first, mon, sun) = (day(monday - 28), day(monday), day(monday + 6));
+    let (mut this, mut before) = (Vec::new(), Vec::new());
+    // The days before now (tock 0.2.17 and later), then the days ahead.
+    for line in agenda(-(wd + 29)).into_iter().chain(agenda(7 - wd)) {
+        let d = &line[..10];
+        if d >= mon.as_str() && d <= sun.as_str() {
+            if !this.contains(&line) {
+                this.push(line);
+            }
+        } else if d >= first.as_str() && d < mon.as_str() {
+            before.push(line);
+        }
+    }
+    (this.join("\n"), before.join("\n"))
+}
+
+fn agenda(days: i64) -> Vec<String> {
     let Ok(out) = Command::new("tock").args(["--agenda", &days.to_string()]).stderr(Stdio::null()).output() else {
-        return String::new();
+        return Vec::new();
     };
-    String::from_utf8_lossy(&out.stdout).lines().filter_map(clean).collect::<Vec<_>>().join("\n")
+    String::from_utf8_lossy(&out.stdout).lines().filter_map(clean).collect()
+}
+
+/// How full some days are: the events, and the hours they book. An
+/// all-day event books none.
+fn load(lines: &str) -> (usize, f64) {
+    let mins = |t: &str| -> Option<i64> {
+        let (h, m) = t.split_once(':')?;
+        Some(h.parse::<i64>().ok()? * 60 + m.parse::<i64>().ok()?)
+    };
+    let hours = lines.lines()
+        .filter_map(|l| {
+            let (a, b) = l.get(15..26)?.split_once('-')?;
+            Some((mins(b)? - mins(a)?).rem_euclid(1440) as f64 / 60.0)
+        })
+        .sum();
+    (lines.lines().count(), hours)
+}
+
+/// How full the week is next to the four weeks before it, in words for Claude.
+fn fullness(week: &str, before: &str) -> String {
+    let (n, h) = load(week);
+    let (bn, bh) = load(before);
+    let mut t = format!("This week has {n} events that book {h:.0} hours.");
+    if bn > 0 {
+        let (an, ah) = (bn as f64 / 4.0, bh / 4.0);
+        let by_count = n as f64 / an.max(1.0);
+        let by_hours = if ah >= 1.0 { h / ah } else { by_count };
+        t += &format!(
+            " The four weeks before had {an:.0} events and {ah:.0} hours a week, so this week is about {:.1} times as full as usual.",
+            (by_count + by_hours) / 2.0
+        );
+    }
+    t
 }
 
 /// "2026-12-04 Fri 13:00-13:30  CAB meeting  @ Room 3  (Work, calendar 9,
@@ -136,20 +189,23 @@ fn lilypond_version() -> String {
         .unwrap_or_else(|| "2.24.0".into())
 }
 
-fn prompt(today: i64, events: &str) -> String {
+fn prompt(today: i64, events: &str, full: &str) -> String {
     let wk = week::name(today);
     let monday = week::monday(&wk).unwrap_or(today);
     let (y, m, d) = week::civil(today);
     let week_text = if events.is_empty() { "(No calendar: write a piece for the time of year.)".to_string() } else { events.to_string() };
     format!(
-        "Write a short piece of music in LilyPond for week {wk}, {span} {y}. Today is {y}-{m:02}-{d:02}. \
-         Let the music follow the rest of this week, day by day in order: busy days and quiet days, \
+        "Write a piece of music in LilyPond for week {wk}, {span} {y}. Today is {y}-{m:02}-{d:02}. \
+         Let the music follow this week from Monday to Sunday, day by day in order: busy days and quiet days, \
          travel, meetings, celebrations and holidays, and the season.\n\n\
+         How full the week is decides how big the music is. {full} A usual week gets a small, light piece. \
+         A week twice as full or more gets a big, dramatic one: more instruments, faster tempi, loud dynamics, \
+         sudden changes, and a climax on the fullest day. Travel can drive the rhythm.\n\n\
          Rules:\n\
          - Start with \\version \"{ver}\" and a \\header with a title you choose and subtitle = \"Week {num}, {span} {y}\".\n\
-         - Three to six instruments. Set midiInstrument on every staff, with General MIDI names such as \
+         - Three to ten instruments: few for a calm week, many for a full one. Set midiInstrument on every staff, with General MIDI names such as \
          \"violin\", \"cello\", \"flute\", \"clarinet\", \"french horn\", \"acoustic grand\".\n\
-         - One to two minutes long.\n\
+         - One to three minutes long.\n\
          - One \\score with \\layout {{ }} and \\midi {{ \\tempo 4 = N }}.\n\
          - Plain LilyPond that compiles with lilypond {ver}: no \\include, no Scheme code.\n\n\
          Answer with the whole file in one ```lilypond block. After the block write one line \
@@ -197,6 +253,17 @@ mod tests {
         );
         assert_eq!(clean("2026-12-06 Sun all day  Advent  (Holidays, calendar 5, event 510)").as_deref(), Some("2026-12-06 Sun all day  Advent"));
         assert_eq!(clean("No events"), None);
+    }
+
+    #[test]
+    fn a_full_week_is_measured_against_the_four_before() {
+        let week = "2026-12-07 Mon 09:00-11:00  A\n2026-12-07 Mon 23:30-00:30  B\n2026-12-08 Tue all day  C";
+        assert_eq!(load(week), (3, 3.0));
+        let before = "2026-11-10 Tue 09:00-10:00  D\n2026-11-20 Fri 09:00-09:30  E";
+        let f = fullness(week, before);
+        assert!(f.starts_with("This week has 3 events that book 3 hours."), "{f}");
+        assert!(f.ends_with("about 3.0 times as full as usual."), "{f}");
+        assert_eq!(fullness(week, ""), "This week has 3 events that book 3 hours.");
     }
 
     #[test]

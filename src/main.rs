@@ -172,7 +172,7 @@ impl App {
         }
         if !w.made {
             if !w.making && !w.failed {
-                t += "No piece yet. Press g, and Claude writes one from the rest of this week in your \
+                t += "No piece yet. Press g, and Claude writes one from this week in your \
                       calendar (tock). It takes a few minutes and goes on if you quit.\n";
             }
             return t;
