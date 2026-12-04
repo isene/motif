@@ -1,0 +1,16 @@
+[package]
+name = "motif"
+version = "0.1.0"
+edition = "2021"
+authors = ["Geir Isene <g@isene.com>"]
+description = "A piece of music for each week, written by Claude from your calendar. Part of the Fe2O3 suite, built on crust."
+license = "Unlicense"
+repository = "https://github.com/isene/motif"
+
+[dependencies]
+crust = { version = "0.1", path = "../crust", package = "fe2o3-crust" }
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
