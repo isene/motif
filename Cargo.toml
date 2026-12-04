@@ -1,6 +1,6 @@
 [package]
 name = "motif"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 authors = ["Geir Isene <g@isene.com>"]
 description = "A piece of music for each week, written by Claude from your calendar. Part of the Fe2O3 suite, built on crust."

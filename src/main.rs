@@ -186,9 +186,9 @@ impl App {
         }
         let events = fs::read_to_string(dir.join("events.txt")).unwrap_or_default();
         if !events.trim().is_empty() {
-            t += &format!("\n{}\n{}\n", style::fg("Made from:", 110), style::fg(&events, 244));
+            t += &format!("\n{}\n{}\n", style::fg("Made from:", 110), grey(&events));
         }
-        let path = |f: &str| style::fg(&dir.join(f).display().to_string(), 244);
+        let path = |f: &str| grey(&dir.join(f).display().to_string());
         t += &format!("\n{}\n{}\n", path("piece.mp3"), path("piece.pdf"));
         t
     }
@@ -282,6 +282,12 @@ fn now_utc() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
+/// Grey text, coloured line by line: the pane starts each line afresh, so
+/// one colour around many lines greys only the first.
+fn grey(text: &str) -> String {
+    text.lines().map(|l| style::fg(l, 244)).collect::<Vec<_>>().join("\n")
+}
+
 const HELP: &str = "motif: a piece of music for each week, written by Claude from your calendar.
 
 Usage:
@@ -341,4 +347,15 @@ fn main() {
     }
     app.stop();
     Crust::cleanup();
+}
+
+#[cfg(test)]
+mod tests {
+    use crust::style;
+
+    #[test]
+    fn every_line_of_grey_text_is_grey() {
+        let want = format!("{}\n{}", style::fg("a", 244), style::fg("b", 244));
+        assert_eq!(super::grey("a\nb"), want);
+    }
 }
